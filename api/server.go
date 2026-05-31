@@ -27,6 +27,7 @@ func NewServer(ctrl *controller.Controller, sched Scheduler) *Server {
 
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/addUser", s.handleAddUser)
 	mux.HandleFunc("/login", s.handleLogin)
 	mux.HandleFunc("/logout", s.requireAuth(s.handleLogout))
 	mux.HandleFunc("/status", s.requireAuth(s.handleStatus))
@@ -37,6 +38,29 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/internal/workers/register", s.handleWorkerRegister)
 	mux.HandleFunc("/internal/workers/", s.handleWorkerInternal)
 	return mux
+}
+
+func (s *Server) handleAddUser(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid Json reuqest")
+		return
+	}
+	if err := s.controller.AddUser(req.Username, req.Password); err != nil {
+		writeControllerError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, map[string]string{
+		"message": "User created succesfully",
+	})
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {

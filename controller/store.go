@@ -29,8 +29,7 @@ type Controller struct {
 	systemName string
 	dataDir    string
 	apiBaseURL string
-	user       string
-	password   string
+	users      map[string]string
 
 	sessions       map[string]time.Time
 	workloads      map[string]*Workload
@@ -70,11 +69,12 @@ func New(cfg Config) (*Controller, error) {
 		return nil, err
 	}
 	return &Controller{
-		systemName:     cfg.SystemName,
-		dataDir:        cfg.DataDir,
-		apiBaseURL:     strings.TrimRight(cfg.APIBaseURL, "/"),
-		user:           cfg.User,
-		password:       cfg.Password,
+		systemName: cfg.SystemName,
+		dataDir:    cfg.DataDir,
+		apiBaseURL: strings.TrimRight(cfg.APIBaseURL, "/"),
+		users: map[string]string{
+			cfg.User: cfg.Password,
+		},
 		sessions:       make(map[string]time.Time),
 		workloads:      make(map[string]*Workload),
 		images:         make(map[string]*ImageRecord),
@@ -84,8 +84,41 @@ func New(cfg Config) (*Controller, error) {
 	}, nil
 }
 
+func (c *Controller) AddUser(newUsername, newPassword string) error {
+	newUsername = strings.TrimSpace(newUsername)
+	if newUsername == "" || newPassword == "" {
+		return fmt.Errorf("%w: username and password are required", ErrInvalidArgument)
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if _, exists := c.users[newUsername]; exists {
+		return fmt.Errorf("%w: Username already taken, please use a new one", ErrInvalidArgument)
+	}
+	c.users[newUsername] = newPassword
+	return nil
+}
+
 func (c *Controller) Login(user, password string) (string, error) {
-	if user != c.user || password != c.password {
+	c.mu.RLock()
+	expectedPassword, exists := c.users[user]
+	c.mu.RUnlock()
+
+	if !exists || expectedPassword != password {
+		return "", ErrUnauthorized
+	}
+
+	token, err := randomID("tok")
+	if err != nil {
+		return "", err
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sessions[token] = time.Now()
+	return token, nil
+	/*if user != c.user || password != c.password {
 		return "", ErrUnauthorized
 	}
 	token, err := randomID("tok")
@@ -95,7 +128,7 @@ func (c *Controller) Login(user, password string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.sessions[token] = time.Now()
-	return token, nil
+	return token, nil*/
 }
 
 func (c *Controller) Logout(token string) bool {
