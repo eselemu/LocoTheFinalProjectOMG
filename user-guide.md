@@ -56,12 +56,20 @@ When a worker starts, it registers with the controller and receives a connection
 
 ## API Usage
 
-All responses are JSON except `/images/{image_id}`, which returns the image file. All endpoints except `/login` require a bearer token.
+All responses are JSON except `/images/{image_id}`, which returns the image file. All endpoints except `/login` and `/addUser` require a bearer token.
 
+Create a new user account:
+```bash
+curl -s \
+  -H "Content-Type: application/json" \
+  -X POST \
+  -d '{"username":"<username>","password":"<password>"}' \
+  localhost:8080/addUser
+```
 Login:
 
 ```bash
-TOKEN=$(curl -s -X POST -u user:password localhost:8080/login | jq -r .token)
+TOKEN=$(curl -s -X POST -u <user>:<password> localhost:8080/login | jq -r .token)
 ```
 
 Get system status:
@@ -117,10 +125,11 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" localhost:8080/logout
 
 1. Start the master node.
 2. Start at least one worker.
-3. Login to receive a token.
-4. Create a workload with `grayscale` or `blur`.
-5. Upload one or more images with `type=original`.
-6. Poll `/workloads/{workload_id}` until the status is `completed`.
-7. Download each ID listed in `filtered_images`.
+3. (Optional) Create a new user account via `/addUser` if not using the default admin credentials
+4. Login to receive a token.
+5. Create a workload with `grayscale` or `blur`.
+6. Upload one or more images with `type=original`.
+7. Poll `/workloads/{workload_id}` until the status is `completed`.
+8. Download each ID listed in `filtered_images`.
 
 The scheduler chooses the lowest-cost connected worker by combining CPU utilization, memory utilization, running job count, tag match, and GPU availability.
